@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Uplink Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Oswald:wght@700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+<style>
+body{background:#0a0a0c;color:#e4e4e7;font-family:'Share Tech Mono',monospace;
+background-image:linear-gradient(#b91c1c12 1px,transparent 1px),linear-gradient(90deg,#b91c1c12 1px,transparent 1px);background-size:32px 32px}
+.scan{position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(transparent 0 3px,#0003 3px 4px)}
+.title{font-family:Oswald,sans-serif;letter-spacing:.08em}
+.panel{background:#141418;border:1px solid #2a2a31;border-top:2px solid #b91c1c}
+.head{padding:8px 12px;font-size:12px;letter-spacing:.15em;border-bottom:1px solid #2a2a31}
+.in{display:block;width:100%;background:#0a0a0c;border:1px solid #3f3f46;color:#fff;padding:8px}
+.in:focus{outline:1px solid #dc2626}
+.btn{display:inline-block;border:1px solid #b91c1c;padding:8px 12px;font-size:12px;cursor:pointer}
+.btn:hover{background:#b91c1c;box-shadow:3px 3px 0 #450a0a}
+.go{width:100%;background:#b91c1c;padding:14px;font:700 16px Oswald,sans-serif;letter-spacing:.15em}
+.go:hover{background:#dc2626;box-shadow:4px 4px 0 #450a0a}
+.go:disabled{opacity:.4}
+#view canvas{display:block;touch-action:none}
+#log{height:200px;o

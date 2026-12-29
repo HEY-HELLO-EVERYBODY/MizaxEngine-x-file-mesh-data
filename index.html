@@ -27,4 +27,250 @@ background-image:linear-gradient(#b91c1c12 1px,transparent 1px),linear-gradient(
 .go:hover{background:#dc2626;box-shadow:4px 4px 0 #450a0a}
 .go:disabled{opacity:.4}
 #view canvas{display:block;touch-action:none}
-#log{height:200px;o
+#log{height:200px;overflow:auto;background:#050506;padding:10px;font-size:12px;word-break:break-all}
+.ok{color:#4ade80}.warn{color:#fbbf24}.err{color:#f87171}
+</style>
+</head>
+<body>
+<div class="scan"></div>
+<header class="border-b-2 border-red-700 p-4 bg-black">
+  <h1 class="title text-2xl">ASSET UPLINK <span class="text-red-600">// TERMINAL</span></h1>
+  <p class="text-xs text-red-500">■ <span id="sys">SYSTEM: STANDBY</span></p>
+</header>
+
+<main class="max-w-3xl mx-auto p-3 space-y-4">
+  <div class="border border-red-600 bg-red-950/40">
+    <div class="bg-red-700 px-3 py-1 text-xs tracking-widest">⚠ SYSTEM NOTICE</div>
+    <p class="p-3 text-sm">PERHATIAN: Sistem hanya menerima format <b>.FBX</b>. Jika Anda hanya memiliki file 3D format lain (seperti <b>.GLB, .GLTF, .OBJ, .BLEND</b>), harap konversi terlebih dahulu menjadi <b>.FBX</b> melalui konverter eksternal berikut sebelum melanjutkan.</p>
+    <div class="px-3 pb-3 flex flex-wrap gap-2">
+      <a class="btn" target="_blank" rel="noopener" href="https://products.aspose.app/3d/conversion">ASPOSE 3D ↗</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://imagetostl.com/convert/file/glb/to/fbx">IMAGETOSTL ↗</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="head">VIEWPORT // <span id="stats">NO SIGNAL</span></div>
+    <div id="view" class="relative h-[50vh]">
+      <div id="hint" class="absolute inset-0 flex items-center justify-center text-zinc-500 pointer-events-none">DROP / PILIH FILE .FBX</div>
+    </div>
+    <div class="p-3 flex flex-wrap gap-2">
+      <label class="btn">PILIH FBX<input id="fbxIn" type="file" accept=".fbx" hidden></label>
+      <label class="btn">PILIH TEKSTUR<input id="texIn" type="file" accept=".png,.jpg,.jpeg" hidden></label>
+      <button id="reset" class="btn" type="button">RESET KAMERA</button>
+    </div>
+    <div class="px-3 pb-3 text-xs text-zinc-500 break-all">MODEL: <span id="fbxName">-</span><br>TEKSTUR: <span id="texName">-</span></div>
+  </div>
+
+  <form id="form" class="panel" autocomplete="off">
+    <div class="head">UPLINK CONFIG</div>
+    <div class="p-3 space-y-3 text-xs">
+      <label class="block">URL CLOUDFLARE WORKER<input id="proxy" class="in" type="url" placeholder="https://nama.akun.workers.dev" required></label>
+      <label class="block">OPEN CLOUD API KEY<input id="key" class="in" type="password" required></label>
+      <label class="block">CREATOR TYPE<select id="ctype" class="in"><option value="userId">User ID</option><option value="groupId">Group ID</option></select></label>
+      <label class="block">CREATOR ID<input id="cid" class="in" inputmode="numeric" pattern="[0-9]+" required></label>
+      <label class="block">NAMA ASET<input id="name" class="in" maxlength="50" required></label>
+      <label class="block">DESKRIPSI<textarea id="desc" class="in" rows="3" maxlength="1000"></textarea></label>
+      <label class="block"><input id="alsoTex" type="checkbox"> Upload tekstur juga (aset Image terpisah)</label>
+      <button id="go" class="go">UPLOAD TO ROBLOX CLOUD</button>
+    </div>
+  </form>
+
+  <div class="panel">
+    <div class="head">RESULT // ASSET ID</div>
+    <div id="results" class="p-3 space-y-2 text-green-400 text-xl break-all select-all"></div>
+  </div>
+  <div class="panel">
+    <div class="head">SYSTEM LOG</div>
+    <div id="log"></div>
+  </div>
+</main>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const MAX = 20 * 1024 * 1024;
+let fbx = null, tex = null, busy = false, viewer = null;
+
+function log(msg, type = '') {
+  const d = document.createElement('div');
+  d.className = type;
+  d.textContent = `[${new Date().toLocaleTimeString('id-ID')}] > ${msg}`;
+  $('log').append(d);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+const status = t => $('sys').textContent = 'SYSTEM: ' + t;
+
+// ---------- 3D VIEWER ----------
+async function makeViewer() {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+
+  const box = $('view');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  box.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(5, 8, 6);
+  const rim = new THREE.DirectionalLight(0xdc2626, 1.5);
+  rim.position.set(-3, 4, -6);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x222228, 1.5), key, rim,
+    new THREE.GridHelper(20, 40, 0xdc2626, 0x450a0a));
+
+  let model = null, texture = null;
+  const reset = () => { camera.position.set(4.5, 3.5, 6); controls.target.set(0, 1.5, 0); controls.update(); };
+  const paint = () => model?.traverse(o => {
+    if (!o.isMesh || !texture) return;
+    [].concat(o.material).forEach(m => { m.map = texture; m.color?.set(0xffffff); m.needsUpdate = true; });
+  });
+
+  new ResizeObserver(() => {
+    renderer.setSize(box.clientWidth, box.clientHeight);
+    camera.aspect = box.clientWidth / box.clientHeight;
+    camera.updateProjectionMatrix();
+  }).observe(box);
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  reset();
+
+  return {
+    reset,
+    load(buffer) {
+      const manager = new THREE.LoadingManager();
+      // Path tekstur lokal di dalam FBX tidak bisa dibaca browser
+      manager.setURLModifier(u => /^(blob:|data:)/.test(u) ? u : 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==');
+      const obj = new FBXLoader(manager).parse(buffer, '');
+      const b = new THREE.Box3().setFromObject(obj);
+      const size = b.getSize(new THREE.Vector3());
+      obj.scale.multiplyScalar(4 / (Math.max(size.x, size.y, size.z) || 1));
+      b.setFromObject(obj);
+      const c = b.getCenter(new THREE.Vector3());
+      obj.position.sub(new THREE.Vector3(c.x, b.min.y, c.z));
+      if (model) scene.remove(model);
+      model = obj;
+      scene.add(model);
+      paint();
+      reset();
+    },
+    async texture(file) {
+      const url = URL.createObjectURL(file);
+      texture = await new THREE.TextureLoader().loadAsync(url);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      URL.revokeObjectURL(url);
+      paint();
+    }
+  };
+}
+const ready = makeViewer().then(v => viewer = v).catch(e => log('Viewport gagal: ' + e.message, 'err'));
+
+// ---------- FILE ----------
+async function handle(file) {
+  if (!file || busy) return;
+  const isFbx = /\.fbx$/i.test(file.name);
+  if (!isFbx && !/\.(png|jpe?g)$/i.test(file.name)) return log('Format ditolak. Konversi ke .FBX.', 'err');
+  if (file.size > MAX) return log('File melebihi 20 MB.', 'err');
+  await ready;
+  if (isFbx) {
+    fbx = file;
+    $('fbxName').textContent = file.name;
+    if (!$('name').value) $('name').value = file.name.slice(0, -4).slice(0, 50);
+    try {
+      viewer.load(await file.arrayBuffer());
+      $('hint').style.display = 'none';
+      $('stats').textContent = 'MODEL LOADED';
+      log('Model dimuat: ' + file.name, 'ok');
+    } catch (e) {
+      log('Preview gagal: ' + e.message, 'warn');
+    }
+  } else {
+    tex = file;
+    $('texName').textContent = file.name;
+    try { await viewer.texture(file); log('Tekstur diterapkan.', 'ok'); }
+    catch { log('Preview tekstur gagal.', 'warn'); }
+  }
+}
+for (const id of ['fbxIn', 'texIn']) $(id).onchange = e => { handle(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', async e => { e.preventDefault(); for (const f of e.dataTransfer.files) await handle(f); });
+$('reset').onclick = () => viewer?.reset();
+
+// ---------- SIMPAN CONFIG ----------
+$('key').value = sessionStorage.getItem('rbxKey') || '';
+$('key').oninput = () => sessionStorage.setItem('rbxKey', $('key').value.trim());
+for (const id of ['proxy', 'ctype', 'cid']) {
+  const saved = localStorage.getItem('rbx_' + id);
+  if (saved) $(id).value = saved;
+  $(id).onchange = () => localStorage.setItem('rbx_' + id, $(id).value);
+}
+
+// ---------- UPLOAD ----------
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(`HTTP ${res.status}: ${data?.message || data?.errors?.[0]?.message || 'cek URL Worker'}`);
+  return data;
+}
+
+async function upload(file, assetType, mime, name) {
+  const proxy = $('proxy').value.trim();
+  const headers = { 'x-api-key': $('key').value.trim() };
+  const body = new FormData();
+  body.append('request', JSON.stringify({
+    assetType,
+    displayName: name,
+    description: $('desc').value,
+    creationContext: { creator: { [$('ctype').value]: $('cid').value.trim() } }
+  }));
+  body.append('fileContent', new Blob([file], { type: mime }), file.name);
+
+  log(`Uploading ${assetType}...`);
+  const made = await api(proxy, { method: 'POST', headers, body });
+  const op = made.operationId || made.path?.split('/').pop();
+  if (!op) throw new Error('Tidak ada Operation ID.');
+  log('Operation ID: ' + op, 'warn');
+
+  const url = new URL(proxy);
+  url.searchParams.set('operationId', op);
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 4000));
+    const r = await api(url, { headers });
+    if (r.done) {
+      if (!r.response?.assetId) throw new Error(r.error?.message || r.status?.message || 'Upload gagal.');
+      const row = document.createElement('div');
+      row.textContent = `${assetType}: ${r.response.assetId}`;
+      $('results').prepend(row);
+      log('SUKSES. Asset ID: ' + r.response.assetId, 'ok');
+      return;
+    }
+    log('Processing...');
+  }
+  throw new Error('Masih diproses, jangan upload ulang. Cek Creator Dashboard. Operation: ' + op);
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  if (!fbx) return log('Pilih file .FBX dulu.', 'err');
+  if (!$('proxy').value.startsWith('https://')) return log('URL Worker harus https.', 'err');
+  busy = $('go').disabled = true;
+  status('UPLOADING');
+  try {
+    const name = $('name').value.trim();
+    await upload(fbx, 'Model', 'model/fbx', name);
+    if ($('alsoTex').checked && tex) {
+      await upload(tex, 'Image', /\.png$/i.test(tex.name) ? 'image/png' : 'image/jpeg', name.slice(0, 46) + ' TEX');
+    }
+    status('COMPLETE');
+  } catch (err) {
+    log(err.message, 'err');
+    status('ERROR');
+  } finally {
+    busy = $('go').disabled = false;
+  }
+};
+log('Terminal siap.');
+</script>
+</body>
+</html>
